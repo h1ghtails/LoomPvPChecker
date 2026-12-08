@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка модов | LoomPvP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="index.html"><i></i><span>LoomPvP</span></a>
+    <nav>
+      <a href="#">Главная</a>
+      <a href="programs.html">Программы</a>
+      <a href="index.html" aria-current="page">Проверка модов</a>
+      <a href="#">Правила</a>
+      <a href="#">FAQ</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="theme" aria-label="Сменить тему">☾</button>
+    </div>
+  </header>
+
+  <main>
+    <a class="back" href="#">← Назад к правилам</a>
+    <h1>Проверка модов</h1>
+    <p class="lead">Загрузите моды — проверим их на читы и вредоносное ПО. Файлы не сохраняются и не покидают ваш компьютер, отчёт виден только вам.</p>
+
+    <section class="card">
+      <p>Загрузи <b>.jar</b> или <b>.dll</b> — проверим мод на читы и вредонос. Можно выбрать сразу до 25 модов — вердикт будет по каждому.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept=".jar,.dll" multiple>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+        <b>Перетащи моды сюда или нажми для выбора</b>
+        <small>.jar / .dll · до 25 файлов · до 15 МБ каждый</small>
+      </label>
+      <div class="err" id="err" role="alert"></div>
+      <div class="summary" id="summary"></div>
+      <div id="results" aria-live="polite"></div>
+      <p class="note">Проверка автоматическая: «чисто» не гарантирует отсутствие читов, а «подозрительно» требует ручной проверки модератором.</p>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/* ================= НАСТРОЙКИ (правьте здесь) ================= */
+const CONFIG = {
+  maxFiles: 25,
+  maxSize: 15 * 1024 * 1024,
+  // SHA-256 известных читов/вредоносов (маленькими буквами). Добавляйте сюда.
+  badHashes: new Set([
+    // 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  ]),
+  // Названия известных читов (ищутся в имени файла, id и названии мода)
+  cheatNames: ['wurst','meteor-?client','liquidbounce','aristois','futureclient','rusherhack','thunderhack',
+    'bleachhack','salhack','kamiblue','konas','gamesense','3arthh4ck','wexside','celestial','nursultan',
+    'deadcode','akrien','dewcore','minced','catlavan','excellent','expensive','impactclient','phobos'],
+  // Сильные признаки чита в названиях классов/ресурсов (по 2 балла)
+  strong: ['killaura','aimassist','triggerbot','autoclicker','scaffold','autototem','autoarmor','cheststealer',
+    'antibot','nofall','noslow','elytratarget','crystalaura','autocrystal','clickgui','targetstrafe',
+    'autopot','hitboxes','speedmine','tpaura','fakelag','backtrack','autosprint','antiknockback','airstuck'],
+  // Слабые признаки (по 1 баллу)
+  weak: ['xray','esp','tracers','nuker','fastplace','bhop','jesus','freecam','reach','velocity','autofish',
+    'modulemanager','hackmanager','cheatmodule','tabgui','keybindmodule'],
+  // Известные безопасные id модов (снижают подозрение от слабых признаков)
+  safe: ['sodium','iris','lithium','ferritecore','modmenu','fabric-api','fabricloader','entityculling','immediatelyfast',
+    'indium','krypton','starlight','xaerominimap','xaeroworldmap','journeymap','jei','rei','emi','cloth-config','yacl',
+    'architectury','moreculling','dynamic_fps','lambdynamiclights','appleskin','mouse-tweaks','replaymod','optifine']
+};
+/* ============================================================== */
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CHEAT_RE = new RegExp('(^|[^a-z0-9])(' + CONFIG.cheatNames.join('|') + ')([^a-z0-9]|$)', 'i');
+const MAL_HIGH = [
+  [/discord(app)?\.com\/api\/webhooks/i, 'Отправка данных через Discord webhook'],
+  [/api\.telegram\.org\/bot/i, 'Отправка данных через Telegram-бота'],
+  [/Login Data|logins\.json|key4\.db|leveldb|wallet\.dat/, 'Обращение к паролям/кошелькам браузера'],
+  [/launcher_accounts?\.json|launcher_profiles\.json/, 'Чтение данных лаунчера (токены аккаунта)']
+];
+const MAL_MID = [
+  [/java\/lang\/ProcessBuilder|powershell|cmd\.exe/i, 'Запуск внешних процессов / командной строки'],
+  [/https?:\/\/[^\s"'<>]+\.(exe|dll|bat|ps1|jar)\b/i, 'Ссылка на скачивание исполняемого файла'],
+  [/pastebin\.com\/raw|ngrok/i, 'Обращение к pastebin/ngrok'],
+  [/defineClass|java\/net\/URLClassLoader/, 'Динамическая загрузка кода']
+];
+const strongRe = new RegExp(CONFIG.strong.join('|'), 'gi');
+const weakRe = new RegExp('(?<![a-z])(' + CONFIG.weak.join('|') + ')(?![a-z])', 'gi');
+
+async function sha256(buf){
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+const fmt = n => n > 1048576 ? (n/1048576).toFixed(1)+' МБ' : Math.max(1,Math.round(n/1024))+' КБ';
+const tick = () => new Promise(r => setTimeout(r));
+const uniq = (text, re) => [...new Set((text.match(re) || []).map(s => s.toLowerCase()))];
+
+function verdictFrom(r){
+  if (r.malware.length) return 'malware';
+  if (r.hash || r.name || r.score >= 5) return 'cheat';
+  if (r.score >= 2 || r.suspicion.length) return 'warn';
+  return 'clean';
+}
+
+async function scanJar(file, buf){
+  const r = { reasons: [], malware: [], suspicion: [], score: 0, hash: false, name: false, id: '' };
+  let zip;
+  try { zip = await JSZip.loadAsync(buf); }
+  catch { r.suspicion.push('Не удалось открыть как архив: файл повреждён или защищён'); return r; }
+
+  const names = Object.keys(zip.files).filter(n => !zip.files[n].dir);
+  const lower = names.map(n => n.toLowerCase());
+  let id = '', title = '';
+  try {
+    if (zip.file('fabric.mod.json')) {
+      const j = JSON.parse(await zip.file('fabric.mod.json').async('string'));
+      id = j.id || ''; title = j.name || '';
+    } else if (zip.file('META-INF/mods.toml')) {
+      const t = await zip.file('META-INF/mods.toml').async('string');
+      id = (t.match(/modId\s*=\s*"([^"]+)"/) || [])[1] || '';
+      title = (t.match(/displayName\s*=\s*"([^"]+)"/) || [])[1] || '';
+    }
+  } catch {}
+  r.id = id; r.title = title;
+
+  const m = CHEAT_RE.exec(file.name + ' ' + id + ' ' + title);
+  if (m) { r.name = true; r.reasons.push('Название совпадает с известным читом: ' + m[2]); }
+
+  const paths = lower.join('\n');
+  const strongHits = uniq(paths, strongRe), weakHits = uniq(paths, weakRe);
+  if (strongHits.length) r.reasons.push('Модули чита в файлах: ' + strongHits.join(', '));
+  if (weakHits.length) r.reasons.push('Косвенные признаки: ' + weakHits.join(', '));
+  r.score = strongHits.length * 2 + weakHits.length;
+
+  const classes = names.filter(n => n.endsWith('.class'));
+  const short = classes.filter(n => n.split('/').pop().replace('.class','').length <= 2).length;
+  if (classes.length > 30 && short / classes.length > 0.5) r.suspicion.push('Код сильно обфусцирован (большинство классов с именами из 1–2 букв)');
+  if (lower.some(n => /\.(dll|exe|so|dylib)$/.test(n))) r.suspicion.push('Внутри мода лежит нативный файл (.dll/.exe)');
+
+  // Поиск строк в байт-коде
+  let seen = 0, bytes = 0; const mal = new Set(), mid = new Set(), strHits = new Set();
+  for (const n of classes) {
+    if (seen++ > 2500 || bytes > 80 * 1048576) break;
+    const u8 = await zip.file(n).async('uint8array'); bytes += u8.length;
+    const s = new TextDecoder('latin1').decode(u8);
+    for (const [re, label] of MAL_HIGH) if (re.test(s)) mal.add(label);
+    for (const [re, label] of MAL_MID) if (re.test(s)) mid.add(label);
+    for (const h of uniq(s, strongRe)) strHits.add(h);
+    if (seen % 60 === 0) await tick();
+  }
+  r.malware.push(...mal);
+  r.suspicion.push(...mid);
+  const extra = [...strHits].filter(h => !strongHits.includes(h));
+  if (extra.length) { r.reasons.push('Строки чита в коде: ' + extra.join(', ')); r.score += extra.length * 2; }
+
+  if (CONFIG.safe.includes(id.toLowerCase()) && !r.name && !r.malware.length && r.score < 5) {
+    r.score = 0; r.reasons = []; r.suspicion = r.suspicion.filter(s => !s.startsWith('Код сильно'));
+    r.known = true;
+  }
+  return r;
+}
+
+async function scanDll(file, buf){
+  const r = { reasons: [], malware: [], suspicion: [], score: 0, hash: false, name: false, id: '' };
+  const u8 = new Uint8Array(buf);
+  if (!(u8[0] === 0x4d && u8[1] === 0x5a)) r.suspicion.push('Файл не является корректным DLL (нет заголовка MZ)');
+  const s = new TextDecoder('latin1').decode(u8);
+  const m = CHEAT_RE.exec(file.name); if (m) { r.name = true; r.reasons.push('Название совпадает с известным читом: ' + m[2]); }
+  const hits = uniq(s, strongRe); if (hits.length) { r.reasons.push('Строки чита: ' + hits.join(', ')); r.score += hits.length * 2; }
+  for (const [re, label] of MAL_HIGH) if (re.test(s)) r.malware.push(label);
+  for (const [re, label] of MAL_MID) if (re.test(s)) r.suspicion.push(label);
+  if (/jvm\.dll|JNI_GetCreatedJavaVMs|GetCreatedJavaVMs/.test(s)) r.suspicion.push('Подключается к JVM (характерно для инжекторов)');
+  r.suspicion.push('DLL не является модом Minecraft и может быть инжектором');
+  return r;
+}
+
+const LABEL = { clean:'Чисто', warn:'Подозрительно', cheat:'Чит', malware:'Вредонос', wait:'Проверяется…' };
+function card(id, file, state, r, hash){
+  const el = $('#' + id) || Object.assign(document.createElement('div'), { id });
+  el.className = 'res ' + state;
+  let detail = '';
+  if (r) {
+    const items = [...r.malware.map(x => '⚠ ' + x), ...r.reasons, ...r.suspicion];
+    if (!items.length) items.push(r.known ? 'Известный безопасный мод' : 'Признаков читов и вредоносного кода не найдено');
+    detail = '<ul>' + items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>';
+  }
+  const mod = r && (r.title || r.id) ? ' · ' + esc(r.title || r.id) : '';
+  el.innerHTML = '<div class="top"><div><div class="name">' + esc(file.name) + '</div><div class="meta">' + fmt(file.size) + mod +
+    (hash ? ' · sha256 ' + hash.slice(0, 16) + '…' : '') + '</div></div><span class="badge">' + LABEL[state] + '</span></div>' + detail;
+  return el;
+}
+
+const counts = { clean:0, warn:0, cheat:0, malware:0 };
+function renderSummary(){
+  const total = Object.values(counts).reduce((a,b) => a+b, 0);
+  const s = $('#summary'); s.classList.toggle('show', total > 0);
+  s.innerHTML = '<span class="chip">Проверено: ' + total + '</span>' +
+    (counts.clean ? '<span class="chip ok">Чисто: ' + counts.clean + '</span>' : '') +
+    (counts.warn ? '<span class="chip warn">Подозрительно: ' + counts.warn + '</span>' : '') +
+    (counts.cheat ? '<span class="chip bad">Читы: ' + counts.cheat + '</span>' : '') +
+    (counts.malware ? '<span class="chip mal">Вредонос: ' + counts.malware + '</span>' : '') +
+    '<button class="clear" id="clear">Очистить</button>';
+  $('#clear').onclick = reset;
+}
+function reset(){ $('#results').innerHTML = ''; $('#err').textContent = ''; for (const k in counts) counts[k] = 0; renderSummary(); }
+
+let busy = false;
+async function handle(list){
+  if (busy) return;
+  $('#err').textContent = '';
+  let files = [...list].filter(f => /\.(jar|dll)$/i.test(f.name));
+  const skipped = list.length - files.length, notes = [];
+  if (skipped) notes.push('Пропущено файлов не .jar/.dll: ' + skipped + '.');
+  if (files.length > CONFIG.maxFiles) { notes.push('Принято первых ' + CONFIG.maxFiles + ' файлов.'); files = files.slice(0, CONFIG.maxFiles); }
+  const big = files.filter(f => f.size > CONFIG.maxSize);
+  if (big.length) notes.push('Больше 15 МБ, не проверены: ' + big.map(f => f.name).join(', ') + '.');
+  files = files.filter(f => f.size <= CONFIG.maxSize);
+  $('#err').textContent = notes.join(' ');
+  if (!files.length) return;
+
+  reset(); $('#err').textContent = notes.join(' ');
+  busy = true;
+  const box = $('#results');
+  files.forEach((f, i) => box.appendChild(card('r' + i, f, 'wait')));
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    try {
+      const buf = await f.arrayBuffer();
+      const hash = await sha256(buf);
+      const r = /\.dll$/i.test(f.name) ? await scanDll(f, buf) : await scanJar(f, buf);
+      if (CONFIG.badHashes.has(hash)) { r.hash = true; r.reasons.unshift('SHA-256 совпадает с известным читом из базы'); }
+      const v = /\.dll$/i.test(f.name) && !r.malware.length && !r.hash && !r.name && r.score < 5 ? 'warn' : verdictFrom(r);
+      card('r' + i, f, v, r, hash); counts[v]++;
+    } catch (e) {
+      card('r' + i, f, 'warn', { reasons: [], malware: [], suspicion: ['Ошибка при проверке: ' + e.message] }); counts.warn++;
+    }
+    renderSummary(); await tick();
+  }
+  busy = false;
+}
+
+const drop = $('#drop'), input = $('#file');
+input.addEventListener('change', () => { handle(input.files); input.value = ''; });
+['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', ev => handle(ev.dataTransfer.files));
+
+</script>
+<script src="theme.js"></script>
+</body>
+</html>

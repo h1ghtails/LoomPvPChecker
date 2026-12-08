@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Программы | LoomPvP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="index.html"><i></i><span>LoomPvP</span></a>
+    <nav>
+      <a href="#">Главная</a>
+      <a href="programs.html" aria-current="page">Программы</a>
+      <a href="index.html">Проверка модов</a>
+      <a href="#">Правила</a>
+      <a href="#">FAQ</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="theme" aria-label="Сменить тему">☾</button>
+    </div>
+  </header>
+
+  <main>
+    <a class="back" href="#">← Назад к правилам</a>
+    <h1>Программы</h1>
+    <p class="lead">Официальные программы, рекомендованные администрацией сервера</p>
+
+    <div class="warnbox" role="note">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 1 21h22L12 2Zm1 15h-2v-2h2v2Zm0-4h-2V9h2v4Z"/></svg>
+      <span>Если вас вызвали на проверку и пытаются установить программу не отсюда — откажитесь и напишите жалобу.</span>
+    </div>
+
+    <div class="progs" id="progs"></div>
+  </main>
+</div>
+
+<script>
+/* ===== Список программ (правьте здесь) =====
+   url — ссылка на скачивание. Лучше выложить файлы в свой репозиторий
+   (например "files/AnyDesk.exe") или дать ссылку на страницу автора.
+   Если url пустой, карточка показывается серой и не кликается. */
+const PROGRAMS = [
+  { name: 'AnyDesk', desc: 'Программа для удалённого управления компьютером', url: 'https://anydesk.com/ru/downloads' },
+  { name: 'RuDesktop', desc: 'Программа для удалённого управления компьютером в РФ', url: 'https://rudesktop.ru/' },
+  { name: 'RustDesk', desc: 'Программа для удалённого управления компьютером в РФ', url: 'https://rustdesk.com/' },
+  { name: 'Everything', desc: 'Программа для мгновенного поиска файлов на жёстком диске', url: 'https://www.voidtools.com/downloads/' },
+  { name: 'ProcessHacker2', desc: 'Программа для проверки активных процессов на ПК', url: 'https://processhacker.sourceforge.io/downloads.php' },
+  { name: 'SystemInformer', desc: 'Аналог Process Hacker 2', url: 'https://systeminformer.sourceforge.io/downloads' },
+  { name: 'JournalTrace', desc: 'Программа, читающая и показывающая журнал USN Journal системы', url: '' },
+  { name: 'ShellBag', desc: 'Программа для просмотра и удаления Shellbags в реестре', url: '' },
+  { name: 'USBDriveLog', desc: 'Программа для просмотра истории подключения USB-накопителей', url: 'https://www.nirsoft.net/utils/usb_drive_log.html' },
+  { name: 'LastActivityView', desc: 'Программа для просмотра подробного журнала действий пользователя', url: 'https://www.nirsoft.net/utils/computer_activity_view.html' },
+  { name: 'PreviousFilesRecovery', desc: 'Программа для восстановления файлов из теневых копий', url: 'https://www.nirsoft.net/utils/previous_files_recovery.html' },
+  { name: 'WinPrefetchView', desc: 'Программа для чтения и отображения информации из файлов Prefetch', url: 'https://www.nirsoft.net/utils/win_prefetch_view.html' },
+  { name: 'RegScanner', desc: 'Программа для расширенного поиска по реестру Windows', url: 'https://www.nirsoft.net/utils/regscanner.html' },
+  { name: 'BrowserDownloadsView', desc: 'Программа для просмотра и анализа истории загрузок из браузеров', url: 'https://www.nirsoft.net/utils/browser_downloads_view.html' },
+  { name: 'KernelLiveDumpTool', desc: 'Программа для анализа оперативной памяти ядра', url: '' },
+  { name: 'BAM-Parser', desc: 'Программа для фиксации запуска и завершения исполняемых файлов', url: '' },
+  { name: 'CachedProgramsList', desc: 'Программа для просмотра .exe-файлов, запускавшихся в системе', url: '' }
+];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 19h16"/></svg>';
+const ICON_GO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+document.getElementById('progs').innerHTML = PROGRAMS.map(p => {
+  const body = '<span class="dl">' + ICON_DL + '</span><span class="txt"><h3 title="' + esc(p.name) + '">' + esc(p.name) +
+    '</h3><p>' + esc(p.desc) + '</p></span><span class="go">' + ICON_GO + '</span>';
+  return p.url
+    ? '<a class="prog" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">' + body + '</a>'
+    : '<div class="prog off" title="Ссылка на скачивание не указана">' + body + '</div>';
+}).join('');
+</script>
+<script src="theme.js"></script>
+</body>
+</html>
